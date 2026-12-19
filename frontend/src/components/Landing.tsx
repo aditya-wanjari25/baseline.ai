@@ -44,44 +44,45 @@ export function Landing({ onFileSelected, uploading, uploadError }: LandingProps
 
 function Hero({ onFileSelected, uploading, uploadError }: LandingProps) {
   return (
-    <section className="relative overflow-hidden">
-      {/* Faint court lines behind the hero: tennis, without a stock photo. */}
-      <svg
+    <section className="relative overflow-hidden bg-[#0a3d22]">
+      {/* Aerial green court (Pexels 1619860). The overlay is a deep court-green,
+          heaviest behind the copy, so text stays legible while the court reads
+          through on the right. Hero copy is light-on-dark in both themes. */}
+      <picture aria-hidden>
+        <source media="(max-width: 768px)" srcSet="/hero-green-sm.webp" />
+        <img
+          src="/hero-green.webp"
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          fetchPriority="high"
+        />
+      </picture>
+      <div
         aria-hidden
-        className="pointer-events-none absolute -right-40 top-0 hidden h-[640px] w-[900px] text-line lg:block"
-        viewBox="0 0 900 640"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      >
-        <rect x="120" y="40" width="660" height="560" rx="2" />
-        <line x1="200" y1="40" x2="200" y2="600" />
-        <line x1="700" y1="40" x2="700" y2="600" />
-        <line x1="200" y1="250" x2="700" y2="250" />
-        <line x1="450" y1="250" x2="450" y2="600" />
-      </svg>
+        className="pointer-events-none absolute inset-0 bg-[#04170c]/80 md:bg-transparent md:bg-gradient-to-r md:from-[#04170c]/90 md:via-[#04170c]/65 md:to-[#04170c]/25"
+      />
 
       <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-12 sm:px-8 sm:pt-16 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:pb-28 lg:pt-24">
         <div className="animate-rise">
-          <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-fg-muted shadow-card">
-            <span className="h-2 w-2 rounded-full bg-ball ring-2 ring-accent/30" />
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/80 backdrop-blur-sm">
+            <span className="h-2 w-2 rounded-full bg-ball ring-2 ring-ball/30" />
             AI coaching for forehands and backhands
           </span>
 
-          <h1 className="mt-6 text-[40px] font-bold leading-[1.04] tracking-[-0.03em] text-fg sm:text-6xl lg:text-[68px]">
-            Your groundstrokes, <span className="text-accent">measured.</span>
+          <h1 className="mt-6 text-[40px] font-bold leading-[1.04] tracking-[-0.03em] text-white sm:text-6xl lg:text-[68px]">
+            Your groundstrokes, <span className="text-ball">measured.</span>
           </h1>
 
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-fg-muted">
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/75">
             Upload a short clip filmed from behind the baseline. We track your body frame by frame,
             watch every swing, and tell you the one to three things worth fixing first.
           </p>
 
-          <ul className="mt-8 flex flex-col gap-3 text-[15px] text-fg">
+          <ul className="mt-8 flex flex-col gap-3 text-[15px] text-white/90">
             {['No account or sign-up', 'Swing-by-swing breakdown with video', 'Follow-up questions answered from your clip'].map(
               (t) => (
                 <li key={t} className="flex items-center gap-3">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent-soft text-accent">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ball/15 text-ball">
                     <Check className="h-3.5 w-3.5" strokeWidth={3} />
                   </span>
                   {t}

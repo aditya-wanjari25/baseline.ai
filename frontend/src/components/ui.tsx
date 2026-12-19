@@ -48,21 +48,11 @@ export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
   )
 }
 
-/** Tennis-ball mark: optic ball with its two seams, on the accent tile. */
+/** Racket-and-swing mark (Gemini-generated; source in frontend/brand/).
+ *  A 64px PNG so it stays crisp at the 32px nav size on retina screens.
+ *  public/favicon-32.png and apple-touch-icon.png are the same art. */
 export function LogoMark({ className = 'h-8 w-8' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect width="32" height="32" rx="8" fill="var(--accent)" />
-      <circle cx="16" cy="16" r="9" fill="var(--ball)" />
-      <path
-        d="M8.2 10.5c3.6 2 5.6 5.6 5.4 10.4M23.8 10.5c-3.6 2-5.6 5.6-5.4 10.4"
-        fill="none"
-        stroke="#0b3d22"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
+  return <img src="/logo-64.png" alt="" aria-hidden width={32} height={32} className={className} />
 }
 
 export function Logo() {

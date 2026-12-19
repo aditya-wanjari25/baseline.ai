@@ -14,27 +14,40 @@ A computer-vision pipeline measures your body mechanics frame by frame, a vision
 
 ## Features
 
-**Pose tracking and swing detection.** MediaPipe extracts body landmarks from every frame. Swings are found from wrist-speed kinematics — one peak per swing, bounded by two valleys — so no ball tracking or trained classifier is needed.
+### Analysis
 
-**Measured mechanics.** Shoulder and hip rotation, hip–shoulder separation at contact, stance width, arm extension, swing path width and follow-through height. Distances are normalized by body scale, so measurements stay comparable across videos shot at different distances.
+**Pose tracking and swing detection.** MediaPipe extracts body landmarks from every frame. Swings are found from wrist-speed kinematics. 
 
-**Video perception.** Gemini watches the clip for what pose metrics structurally can't see: knee bend, balance, contact height, spacing to the ball, split-step timing, and what you do between shots.
+**Measured mechanics.** Shoulder and hip rotation, hip–shoulder separation at contact, stance width, arm extension, swing path width and follow-through height. Distances are normalized by body scale, so measurements stay comparable across videos shot at different distances. When the torso turns too edge-on for an angle to be trusted, that metric is left out with a note rather than reported as noise.
+
+**Video perception.** Gemini watches the clip for what pose metrics structurally can't see: knee bend, balance, contact height, spacing to the ball, split-step timing, and what you do between shots. It's given the detected contact times, so its swing numbering matches the metrics.
+
+### Coaching
 
 **Coaching feedback.** Claude combines both sources — measurements lead on anything numeric, observations cover the rest — and writes one to three prioritized points, each with what it noticed, why it matters, and a drill or cue.
 
-**Relative metrics, not raw numbers.** Each metric renders as a 0–1 bar within that video's own range. The rotation figures are 2D projected angles from a back view, so how a quantity *changes* across your swings is meaningful where the absolute value isn't.
+**Video playback with skeleton overlay.** Your clip plays back with markers at each detected contact point and a per-swing breakdown. The pose the metrics were measured from is drawn over the video, frame-locked to playback, with the racket arm highlighted, so you can check the tracking yourself instead of taking the numbers on trust.
 
-**Video playback with contact markers.** Your clip plays back in the browser with markers at each detected contact point, alongside a per-swing breakdown.
+**Follow-up chat.** A LangGraph agent answers questions about the analysis, with the written feedback in context and three tools: look up a swing's metrics, look up what was observed, or re-watch a specific swing — which sends that swing's clip back to Gemini with your question attached. Conversations persist in Postgres.
 
-**Skeleton overlay.** The pose the metrics were measured from is drawn over your video, frame-locked to playback, with the racket arm highlighted, so you can check the tracking yourself instead of taking the numbers on trust.
 
-**Follow-up chat.** A LangGraph agent answers questions about the analysis using three tools: look up a swing's metrics, look up what was observed, or re-watch a specific swing — which sends that swing's clip back to Gemini with your question attached. Conversations persist in Postgres.
+### Safety and guardrails
 
-**Staged progress.** Analysis runs as a background job with live stages (`tracking` → `watching` → `coaching`), so the UI shows real progress instead of a spinner.
+**Upload checks.** Files are checked for type, size, codec, duration (90 s max), resolution and frame count before any work starts. A content check then samples frames for a tennis racket with an object detector, so clips that aren't tennis are turned away before any model call.
 
-**Input and output guardrails.** Uploads are checked for type, size, codec, duration, resolution and frame count before any work starts. Chat messages are screened by Claude Haiku, with injury and off-topic questions redirected rather than answered. Feedback is reviewed against its own evidence before it reaches you, with one repair attempt if it fails.
+**Prompt-injection containment.** Model-written text that came from the video — Gemini's observations, tool results, the feedback in the chat — is wrapped in tags the models are told to treat as data, and defanged so it can't close its own tag.
 
-**Full tracing.** Every model call, tool call and guardrail decision is traced to Langfuse with token usage, so cost and behaviour are visible per request.
+**Chat screening.** Messages are screened by Claude Haiku; injury and off-topic questions are redirected rather than answered.
+
+**Feedback review.** Feedback is checked against its own evidence before it reaches you, with one repair attempt if it makes unsupported claims or strays into medical advice.
+
+**Rate limiting.** Per-client hourly limits on uploads and chat, plus a global daily cap on analyses, backed by Postgres. Client IPs are stored only as keyed hashes.
+
+### Reliability and observability
+
+**Job recovery.** Jobs interrupted by a restart are re-run on startup, with a retry cap for videos that keep failing, and jobs that hang are marked as failed after a timeout. Uploaded videos are purged after 7 days.
+
+**Full tracing.** Every model call, tool call and guardrail decision is traced to Langfuse with token usage. Each analysis and its chat are grouped into one session, failed jobs are flagged as errors, the CPU stages get their own spans, and traces are tagged by environment (development or production).
 
 ---
 
@@ -101,7 +114,7 @@ Open **http://localhost:5173** and upload a clip of a few groundstrokes filmed f
 cd backend && uv run pytest
 ```
 
-102 tests, no database or API keys required. Test videos are generated with ffmpeg at run time.
+191 tests, no database or API keys required. Test videos are generated with ffmpeg at run time.
 
 ---
 

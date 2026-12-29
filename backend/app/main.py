@@ -30,7 +30,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.analyst import analyze as analyze_swings
 from app.agent.chat import ask as chat_ask, close_pools, history as chat_history
-from app.analysis.handedness import Hand, as_right_handed
+from app.analysis.hand_detection import HAND_UNCLEAR, detect_hand
+from app.analysis.handedness import HandChoice, as_right_handed
 from app.analysis.metrics import compute_swing_metrics
 from app.analysis.overlay import pose_track, save_track, track_path
 from app.analysis.perception import analyze_video
@@ -163,7 +164,8 @@ class Job(BaseModel):
     created_at: datetime
     feedback: str | None = None
     error: str | None = None
-    hand: Hand = "right"
+    # "auto" until detected, and on a job that failed before it was.
+    hand: HandChoice = "right"
     # Lets the UI say "3 swings analysed" without shipping the whole payload.
     swing_count: int | None = None
 
@@ -222,6 +224,18 @@ def _run_analysis(job_id: str, video_path: Path) -> None:
         with step("pose_extraction"):
             pose = extract_pose_sequence(video_path)
             record(output={"frames": len(pose)})
+        if hand == "auto":
+            with step("hand_detection"):
+                found = detect_hand(video_path, pose)
+                record(output=found.summary())
+            logger.info("Hand detection for %s: %s", job_id, found.summary())
+            # Asking beats guessing: a wrong hand mirrors the pose the wrong
+            # way and gets coached with full confidence. Still before any paid
+            # call.
+            if found.hand is None:
+                raise ValueError(HAND_UNCLEAR)
+            hand = job.hand = found.hand
+            session.commit()
         # Metrics always run on a right-handed pose; see analysis/handedness.py.
         # Swing indices and timestamps are unchanged by the mirror, so `swings`
         # still lines up with the real video for perception below.
@@ -353,9 +367,9 @@ async def upload_video(
     request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile,
-    # Optional with a default, so older clients that don't send it keep working.
+    # Detected from the video unless the player says otherwise.
     # Literal makes FastAPI reject anything else with a 422 before any work.
-    hand: Hand = Form("right"),
+    hand: HandChoice = Form("auto"),
 ) -> UploadResponse:
     # Limits first, before reading the body: a client that's over its allowance
     # shouldn't get to push 100 MB at us just to be told no.

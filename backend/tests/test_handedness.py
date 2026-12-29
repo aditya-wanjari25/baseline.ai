@@ -191,7 +191,7 @@ def test_pipeline_mirrors_and_informs_models_for_left_handers(db, monkeypatch, t
     _assert_same_metrics(seen["metrics"], _metrics(_right_handed_swing()))
 
 
-# An empty field counts as "not sent" to FastAPI and falls back to "right",
+# An empty field counts as "not sent" to FastAPI and falls back to "auto",
 # which is the behaviour we want, so it isn't listed here.
 @pytest.mark.parametrize("bad", ["Left", "ambidextrous"])
 def test_upload_rejects_an_unknown_hand(bad, db, clip: Path):

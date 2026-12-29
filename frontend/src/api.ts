@@ -30,6 +30,8 @@ async function errorMessage(res: Response, fallback: string): Promise<string> {
 export type JobStatus = "pending" | "processing" | "done" | "error"
 export type Stage = "tracking" | "watching" | "coaching"
 export type Hand = "right" | "left"
+/** "auto" asks the server to work the hand out from the video. */
+export type HandChoice = Hand | "auto"
 
 export interface Job {
   id: string
@@ -39,10 +41,11 @@ export interface Job {
   feedback: string | null
   error: string | null
   swing_count: number | null
-  hand: Hand
+  /** "auto" only until it has been detected; a finished job has a real hand. */
+  hand: HandChoice
 }
 
-export async function uploadVideo({ file, hand }: { file: File; hand: Hand }): Promise<{ job_id: string }> {
+export async function uploadVideo({ file, hand }: { file: File; hand: HandChoice }): Promise<{ job_id: string }> {
   const formData = new FormData()
   formData.append("file", file)
   formData.append("hand", hand)

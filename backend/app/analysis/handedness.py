@@ -26,6 +26,9 @@ import numpy as np
 from app.analysis.landmarks import PoseSequence
 
 Hand = Literal["right", "left"]
+# What an upload may ask for. "auto" is resolved by hand_detection.py before
+# anything is measured, so everything downstream only ever sees a Hand.
+HandChoice = Literal["auto", "right", "left"]
 HANDS: tuple[Hand, ...] = ("right", "left")
 
 

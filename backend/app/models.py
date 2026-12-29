@@ -24,6 +24,7 @@ class JobModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     # Which hand holds the racket. Stored, not just passed through, because a
     # recovered job is re-run from this row and chat needs it to read metrics.
+    # "auto" until the pipeline detects it; always "right" or "left" once done.
     hand: Mapped[str] = mapped_column(String, nullable=False, default="right", server_default="right")
 
     # Recovery bookkeeping (see app/jobs.py). attempts counts runs that have

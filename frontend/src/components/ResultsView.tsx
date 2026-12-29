@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, Eye, Link2, PersonStanding, Sparkles, Video } from 'lucide-react'
 import { useRef, useState, type RefObject } from 'react'
 import Markdown from 'react-markdown'
-import { getPoseTrack, getSwings, videoUrl, type Hand, type Job, type Swing } from '../api'
+import { getPoseTrack, getSwings, videoUrl, type HandChoice, type Job, type Swing } from '../api'
 import { ChatPanel } from './ChatPanel'
 import { SkeletonOverlay } from './SkeletonOverlay'
 import { Card, CardHeader } from './ui'
@@ -153,7 +153,7 @@ function VideoPanel({
   videoRef,
 }: {
   jobId: string
-  hand: Hand
+  hand: HandChoice
   swings: Swing[]
   selected: number | undefined
   onSelect: (swing: Swing) => void

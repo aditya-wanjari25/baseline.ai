@@ -155,7 +155,22 @@ def _sample_frames(video_path: Path, n: int) -> Iterator[np.ndarray]:
         cap.release()
 
 
-def _detect(detector, bgr: np.ndarray) -> list:
+def open_detector(model_path: Path = DETECTOR_MODEL_PATH):
+    """The person + racket detector, as a context manager. Also used by
+    analysis/hand_detection.py."""
+    from mediapipe.tasks.python import BaseOptions
+    from mediapipe.tasks.python.vision import ObjectDetector, ObjectDetectorOptions, RunningMode
+
+    return ObjectDetector.create_from_options(ObjectDetectorOptions(
+        base_options=BaseOptions(model_asset_path=str(model_path), delegate=BaseOptions.Delegate.CPU),
+        running_mode=RunningMode.IMAGE,
+        score_threshold=0.15,
+        category_allowlist=["person", "tennis racket"],
+        max_results=10,
+    ))
+
+
+def detect(detector, bgr: np.ndarray) -> list:
     import mediapipe as mp
 
     rgb = np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
@@ -178,7 +193,7 @@ def _frame_signal(detector, frame: np.ndarray) -> FrameSignal:
         if score > best.racket_score:
             best = FrameSignal(score, max(bw, bh) / max(1.0, min(bw, bh)))
 
-    for d in _detect(detector, frame):
+    for d in detect(detector, frame):
         c, b = d.categories[0], d.bounding_box
         if c.category_name == "tennis racket":
             consider(c.score, b.width, b.height)
@@ -194,7 +209,7 @@ def _frame_signal(detector, frame: np.ndarray) -> FrameSignal:
         x1, y1 = int(min(w, cx + side / 2)), int(min(h, cy + side / 2))
         crop = frame[y0:y1, x0:x1]
         if crop.size:
-            for d in _detect(detector, crop):
+            for d in detect(detector, crop):
                 c, b = d.categories[0], d.bounding_box
                 if c.category_name == "tennis racket":
                     consider(c.score, b.width, b.height)
@@ -213,22 +228,12 @@ def check_tennis(video_path: str | Path, model_path: Path = DETECTOR_MODEL_PATH)
         if first is None:
             return judge([])
 
-        from mediapipe.tasks.python import BaseOptions
-        from mediapipe.tasks.python.vision import ObjectDetector, ObjectDetectorOptions, RunningMode
-
-        options = ObjectDetectorOptions(
-            base_options=BaseOptions(model_asset_path=str(model_path), delegate=BaseOptions.Delegate.CPU),
-            running_mode=RunningMode.IMAGE,
-            score_threshold=0.15,
-            category_allowlist=["person", "tennis racket"],
-            max_results=10,
-        )
         signals: list[FrameSignal] = []
         # Against the planned sample size. Frames that fail to decode make the
         # real denominator smaller, which only makes this bar easier to clear.
         needed = math.ceil(MIN_RACKET_RATE * SAMPLE_FRAMES)
         accepted_early = False
-        with ObjectDetector.create_from_options(options) as detector:
+        with open_detector(model_path) as detector:
             for frame in itertools.chain([first], frames):
                 signals.append(_frame_signal(detector, frame))
                 # Accept early once both bars are cleared: more frames can only

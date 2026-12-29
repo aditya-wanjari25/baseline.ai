@@ -1,11 +1,11 @@
 import { AlertCircle, UploadCloud } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { LIMITS, type Hand } from '../api'
+import { LIMITS, type HandChoice } from '../api'
 import { Spinner } from './ui'
 import { btn } from './styles'
 
 interface UploadZoneProps {
-  onFileSelected: (file: File, hand: Hand) => void
+  onFileSelected: (file: File, hand: HandChoice) => void
   uploading?: boolean
   /** Server-side rejection of the last upload, shown in place. */
   error?: string | null
@@ -50,20 +50,23 @@ function readDuration(file: File): Promise<number | null> {
   })
 }
 
-// Remembered across visits: a player's hand doesn't change between uploads, and
-// silently reverting a left-hander to "right" would quietly wreck their analysis.
+const HAND_LABELS: Record<HandChoice, string> = { auto: 'Auto-detect', right: 'Right', left: 'Left' }
+
+// Remembered across visits: a player who had to set their hand once, because
+// detection couldn't tell, shouldn't have to do it again.
 const HAND_KEY = 'vtc.hand'
 
-function storedHand(): Hand {
+function storedHand(): HandChoice {
   try {
-    return localStorage.getItem(HAND_KEY) === 'left' ? 'left' : 'right'
+    const stored = localStorage.getItem(HAND_KEY)
+    return stored === 'left' || stored === 'right' ? stored : 'auto'
   } catch {
-    return 'right' // storage blocked (private mode, strict settings)
+    return 'auto' // storage blocked (private mode, strict settings)
   }
 }
 
 export function UploadZone({ onFileSelected, uploading, error }: UploadZoneProps) {
-  const [hand, setHandState] = useState<Hand>(storedHand)
+  const [hand, setHandState] = useState<HandChoice>(storedHand)
   const [isDragging, setIsDragging] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
@@ -101,7 +104,7 @@ export function UploadZone({ onFileSelected, uploading, error }: UploadZoneProps
     onFileSelected(file, hand)
   }
 
-  function setHand(next: Hand) {
+  function setHand(next: HandChoice) {
     setHandState(next)
     try {
       localStorage.setItem(HAND_KEY, next)
@@ -118,10 +121,10 @@ export function UploadZone({ onFileSelected, uploading, error }: UploadZoneProps
       {/* Asked before the file, because it changes how the video is measured. */}
       <div className="flex items-center justify-between gap-3">
         <span id="hand-label" className="text-sm font-medium text-fg">
-          I play
+          Racket hand
         </span>
         <div role="radiogroup" aria-labelledby="hand-label" className="flex gap-1 rounded-full bg-subtle p-1">
-          {(['right', 'left'] as const).map((h) => (
+          {(['auto', 'right', 'left'] as const).map((h) => (
             <button
               key={h}
               type="button"
@@ -132,7 +135,7 @@ export function UploadZone({ onFileSelected, uploading, error }: UploadZoneProps
               className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-50
                 ${hand === h ? 'bg-surface text-fg shadow-card' : 'text-fg-muted hover:text-fg'}`}
             >
-              {h === 'right' ? 'Right-handed' : 'Left-handed'}
+              {HAND_LABELS[h]}
             </button>
           ))}
         </div>

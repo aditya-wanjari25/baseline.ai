@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import type { Hand, PoseTrack } from '../api'
+import type { HandChoice, PoseTrack } from '../api'
 
 /** Optic yellow, not the theme accent: this is drawn on footage, which looks
  *  the same in light and dark mode, and the deep green disappears on a court. */
@@ -38,7 +38,7 @@ export function SkeletonOverlay({
 }: {
   videoRef: RefObject<HTMLVideoElement | null>
   track: PoseTrack
-  hand: Hand
+  hand: HandChoice
   visible: boolean
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)

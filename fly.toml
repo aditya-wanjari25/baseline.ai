@@ -19,8 +19,11 @@ primary_region = "iad"
   internal_port = 8000
   force_https = true
   # Scale to zero when idle -- this is a personal project, not a service that
-  # needs to be warm 24/7. First request after a sleep pays a cold start.
-  auto_stop_machines = "stop"
+  # needs to be warm 24/7. "suspend" snapshots the running machine's memory, so
+  # waking skips the boot and the ~12s of library imports a "stop" pays. Costs
+  # the same as stop (storage only). A deploy or host move discards the
+  # snapshot, so the next request after one is still a full cold start.
+  auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0
 

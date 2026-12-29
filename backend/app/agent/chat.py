@@ -101,7 +101,12 @@ def _checkpointer() -> PostgresSaver:
     construct the saver directly. Note it wants a raw libpq URL; DATABASE_URL is
     SQLAlchemy-flavoured (postgresql+psycopg://) and needs the driver stripped.
     """
-    pool = ConnectionPool(conninfo=libpq_url(), max_size=5, kwargs={"autocommit": True})
+    # check: same reason as pool_pre_ping in db.py -- after the machine resumes
+    # from suspend, pooled connections may have been closed by the database.
+    pool = ConnectionPool(
+        conninfo=libpq_url(), max_size=5, kwargs={"autocommit": True},
+        check=ConnectionPool.check_connection,
+    )
     saver = PostgresSaver(pool)
     saver.setup()  # idempotent; creates the checkpoint tables on first run
     _pools.append(pool)

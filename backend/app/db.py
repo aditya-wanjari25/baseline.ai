@@ -58,7 +58,9 @@ def libpq_url() -> str:
 def get_engine():
     # Lazy + cached: reads DATABASE_URL on first use, not at import time,
     # so callers can load_dotenv() first regardless of import order.
-    return create_engine(sqlalchemy_url())
+    # pre_ping: the Fly machine suspends when idle, and on resume the pool still
+    # holds connections the database closed while it slept. Test before use.
+    return create_engine(sqlalchemy_url(), pool_pre_ping=True)
 
 
 def get_session() -> Session:

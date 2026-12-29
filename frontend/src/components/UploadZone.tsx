@@ -1,11 +1,11 @@
 import { AlertCircle, UploadCloud } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { LIMITS, type HandChoice } from '../api'
+import { LIMITS } from '../api'
 import { Spinner } from './ui'
 import { btn } from './styles'
 
 interface UploadZoneProps {
-  onFileSelected: (file: File, hand: HandChoice) => void
+  onFileSelected: (file: File) => void
   uploading?: boolean
   /** Server-side rejection of the last upload, shown in place. */
   error?: string | null
@@ -50,23 +50,7 @@ function readDuration(file: File): Promise<number | null> {
   })
 }
 
-const HAND_LABELS: Record<HandChoice, string> = { auto: 'Auto-detect', right: 'Right', left: 'Left' }
-
-// Remembered across visits: a player who had to set their hand once, because
-// detection couldn't tell, shouldn't have to do it again.
-const HAND_KEY = 'vtc.hand'
-
-function storedHand(): HandChoice {
-  try {
-    const stored = localStorage.getItem(HAND_KEY)
-    return stored === 'left' || stored === 'right' ? stored : 'auto'
-  } catch {
-    return 'auto' // storage blocked (private mode, strict settings)
-  }
-}
-
 export function UploadZone({ onFileSelected, uploading, error }: UploadZoneProps) {
-  const [hand, setHandState] = useState<HandChoice>(storedHand)
   const [isDragging, setIsDragging] = useState(false)
   const [rejection, setRejection] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
@@ -101,16 +85,7 @@ export function UploadZone({ onFileSelected, uploading, error }: UploadZoneProps
       return
     }
 
-    onFileSelected(file, hand)
-  }
-
-  function setHand(next: HandChoice) {
-    setHandState(next)
-    try {
-      localStorage.setItem(HAND_KEY, next)
-    } catch {
-      // Not remembered, but still used for this upload.
-    }
+    onFileSelected(file)
   }
 
   const busy = uploading || checking
@@ -118,29 +93,6 @@ export function UploadZone({ onFileSelected, uploading, error }: UploadZoneProps
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Asked before the file, because it changes how the video is measured. */}
-      <div className="flex items-center justify-between gap-3">
-        <span id="hand-label" className="text-sm font-medium text-fg">
-          Racket hand
-        </span>
-        <div role="radiogroup" aria-labelledby="hand-label" className="flex gap-1 rounded-full bg-subtle p-1">
-          {(['auto', 'right', 'left'] as const).map((h) => (
-            <button
-              key={h}
-              type="button"
-              role="radio"
-              aria-checked={hand === h}
-              disabled={busy}
-              onClick={() => setHand(h)}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-50
-                ${hand === h ? 'bg-surface text-fg shadow-card' : 'text-fg-muted hover:text-fg'}`}
-            >
-              {HAND_LABELS[h]}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div
         onDragOver={(e) => {
           e.preventDefault()

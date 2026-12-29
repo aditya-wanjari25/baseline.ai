@@ -43,7 +43,7 @@ function App() {
       const status = query.state.data?.status
       // Stage changes are the point of the progress view, and a 3s interval
       // made the steps feel laggy.
-      return status === 'done' || status === 'error' ? false : 1500
+      return status === 'done' || status === 'error' || status === 'needs_hand' ? false : 1500
     },
   })
 
@@ -62,9 +62,9 @@ function App() {
       <main className="flex-1">
         {jobId === null ? (
           <Landing
-            onFileSelected={(file, hand) => {
+            onFileSelected={(file) => {
               setFileName(file.name)
-              uploadMutation.mutate({ file, hand })
+              uploadMutation.mutate(file)
             }}
             uploading={uploadMutation.isPending}
             uploadError={uploadMutation.isError ? uploadMutation.error.message : null}

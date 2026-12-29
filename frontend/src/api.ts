@@ -27,10 +27,10 @@ async function errorMessage(res: Response, fallback: string): Promise<string> {
   return `${fallback} (${res.status})`
 }
 
-export type JobStatus = "pending" | "processing" | "done" | "error"
+export type JobStatus = "pending" | "processing" | "needs_hand" | "done" | "error"
 export type Stage = "tracking" | "watching" | "coaching"
 export type Hand = "right" | "left"
-/** "auto" asks the server to work the hand out from the video. */
+/** "auto" means the server hasn't worked it out from the video yet. */
 export type HandChoice = Hand | "auto"
 
 export interface Job {
@@ -45,14 +45,26 @@ export interface Job {
   hand: HandChoice
 }
 
-export async function uploadVideo({ file, hand }: { file: File; hand: HandChoice }): Promise<{ job_id: string }> {
+export async function uploadVideo(file: File): Promise<{ job_id: string }> {
   const formData = new FormData()
   formData.append("file", file)
-  formData.append("hand", hand)
 
   const res = await fetch(`${API_BASE_URL}/videos`, { method: "POST", body: formData })
   if (!res.ok) {
     throw new Error(await errorMessage(res, "Upload failed"))
+  }
+  return res.json()
+}
+
+/** Answer a job paused at "needs_hand"; the analysis resumes from there. */
+export async function answerHand(jobId: string, hand: Hand): Promise<Job> {
+  const res = await fetch(`${API_BASE_URL}/videos/${jobId}/hand`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hand }),
+  })
+  if (!res.ok) {
+    throw new Error(await errorMessage(res, "Could not continue the analysis"))
   }
   return res.json()
 }

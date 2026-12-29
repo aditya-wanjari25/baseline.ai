@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from app import main
-from app.analysis.hand_detection import HAND_UNCLEAR, HandVerdict, _frames_at, _widest_apart, decide, detect_hand, vote
+from app.analysis.hand_detection import HandVerdict, _frames_at, _widest_apart, decide, detect_hand, vote
 from app.analysis.landmarks import LANDMARK_NAMES, PoseSequence
 from app.analysis.pose_extraction import DEFAULT_MODEL_PATH, extract_pose_sequence
 from app.guardrails.content import DETECTOR_MODEL_PATH
@@ -159,7 +159,7 @@ def test_the_detected_hand_is_stored_and_used_everywhere(run):
 
 def test_an_unclear_hand_asks_the_player_before_any_paid_call(run):
     job, calls = run("auto", HandVerdict(None, 4, 0.5))
-    assert job.status == "error" and job.error == HAND_UNCLEAR
+    assert job.status == "needs_hand" and job.error is None
     assert "gemini" not in calls and "claude" not in calls
 
 
@@ -176,3 +176,61 @@ def test_an_undetected_job_can_still_be_polled(db):
     session.commit()
     session.close()
     assert TestClient(main.app).get("/videos/job").json()["hand"] == "auto"
+
+
+def _paused_job(db, status: str = "needs_hand", video: bool = True) -> None:
+    if video:
+        (main.STORAGE_DIR / "job.mp4").write_bytes(b"video")
+    session = db()
+    session.add(JobModel(id="job", status=status, video_key="job.mp4", hand="auto", attempts=2,
+                         created_at=datetime.now(timezone.utc)))
+    session.commit()
+    session.close()
+
+
+def _answer(hand: str):
+    from fastapi.testclient import TestClient
+
+    return TestClient(main.app).post("/videos/job/hand", json={"hand": hand})
+
+
+def test_answering_resumes_the_analysis_once(db, monkeypatch):
+    _paused_job(db)
+    runs = []
+    monkeypatch.setattr(main, "_process_video", lambda job_id, path: runs.append((job_id, path.name)))
+    res = _answer("left")
+    assert res.status_code == 200
+    assert (res.json()["hand"], res.json()["status"]) == ("left", "pending")
+    # A double click must not pay for a second analysis.
+    assert _answer("right").status_code == 409
+    assert runs == [("job", "job.mp4")]
+    session = db()
+    job = session.get(JobModel, "job")
+    assert job.hand == "left" and job.attempts == 0
+    session.close()
+
+
+@pytest.mark.parametrize("status", ["processing", "done", "error"])
+def test_only_a_paused_job_takes_an_answer(db, monkeypatch, status):
+    _paused_job(db, status=status)
+    monkeypatch.setattr(main, "_process_video", lambda *a: pytest.fail("should not run"))
+    assert _answer("left").status_code == 409
+
+
+def test_an_answer_must_be_a_real_hand(db):
+    _paused_job(db)
+    assert _answer("auto").status_code == 422
+
+
+def test_answering_after_the_video_was_purged(db):
+    _paused_job(db, video=False)
+    assert _answer("left").status_code == 410
+
+
+def test_a_paused_job_is_left_alone_at_startup(db):
+    """It's waiting on the player, not orphaned."""
+    _paused_job(db)
+    assert main._recover_interrupted_jobs() == []
+    session = db()
+    assert session.get(JobModel, "job").status == "needs_hand"
+    session.close()

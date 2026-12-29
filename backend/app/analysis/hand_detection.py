@@ -45,11 +45,6 @@ MIN_SPACING_S = 0.03    # so a 60fps clip doesn't spend them on near-duplicates
 MIN_VOTES = 4
 MIN_SHARE = 0.75        # of the weighted vote
 
-HAND_UNCLEAR = (
-    "We couldn't tell which hand you play with from this video. Choose "
-    "Right or Left on the upload card and upload it again."
-)
-
 
 @dataclass(frozen=True)
 class HandVerdict:

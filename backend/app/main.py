@@ -30,8 +30,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.analyst import analyze as analyze_swings
 from app.agent.chat import ask as chat_ask, close_pools, history as chat_history
-from app.analysis.hand_detection import HAND_UNCLEAR, detect_hand
-from app.analysis.handedness import HandChoice, as_right_handed
+from app.analysis.hand_detection import detect_hand
+from app.analysis.handedness import Hand, HandChoice, as_right_handed
 from app.analysis.metrics import compute_swing_metrics
 from app.analysis.overlay import pose_track, save_track, track_path
 from app.analysis.perception import analyze_video
@@ -47,7 +47,7 @@ from app.guardrails import (
 )
 from app.guardrails import rate_limit
 from app.guardrails.content import NOT_TENNIS, check_tennis
-from app.jobs import TIMED_OUT, UNFINISHED, is_timed_out, plan_recovery
+from app.jobs import TIMED_OUT, UNFINISHED, VIDEO_GONE, is_timed_out, plan_recovery
 from app.models import JobModel
 from app.tracing import fail, job_session, record, score, step
 
@@ -142,6 +142,10 @@ STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 class JobStatus(str, Enum):
     PENDING = "pending"
     PROCESSING = "processing"
+    # Paused: the racket hand couldn't be detected, so the player is being
+    # asked. Nothing is running, so neither the timeout nor startup recovery
+    # applies; POST /videos/{id}/hand resumes it.
+    NEEDS_HAND = "needs_hand"
     DONE = "done"
     ERROR = "error"
 
@@ -233,7 +237,11 @@ def _run_analysis(job_id: str, video_path: Path) -> None:
             # way and gets coached with full confidence. Still before any paid
             # call.
             if found.hand is None:
-                raise ValueError(HAND_UNCLEAR)
+                if _still_ours(session, job):
+                    job.status = JobStatus.NEEDS_HAND
+                    job.stage = None
+                    session.commit()
+                return
             hand = job.hand = found.hand
             session.commit()
         # Metrics always run on a right-handed pose; see analysis/handedness.py.
@@ -467,6 +475,42 @@ def _relative(metrics: list[dict], key: str) -> list[float | None]:
         None if not isinstance(v, (int, float)) else (0.5 if span == 0 else (abs(v) - lo) / span)
         for v in raw
     ]
+
+
+class HandAnswer(BaseModel):
+    hand: Hand
+
+
+@app.post("/videos/{job_id}/hand", response_model=Job)
+def answer_hand(job_id: str, body: HandAnswer, background_tasks: BackgroundTasks) -> Job:
+    """The player's answer when detection couldn't tell. Resumes the analysis
+    with the video already uploaded.
+
+    Not rate limited: the upload was counted, and a job can only be resumed
+    from the paused state, so this can't start more analyses than were uploaded.
+    """
+    with get_session() as session:
+        job = session.get(JobModel, job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        video_path = STORAGE_DIR / job.video_key if job.video_key else None
+        if video_path is None or not video_path.is_file():
+            raise HTTPException(status_code=410, detail=VIDEO_GONE)
+        # One conditional UPDATE rather than check-then-set, so a double click
+        # or a second tab can't start (and pay for) the analysis twice.
+        # attempts restarts because this is a new run, not a crash retry.
+        resumed = (
+            session.query(JobModel)
+            .filter(JobModel.id == job_id, JobModel.status == JobStatus.NEEDS_HAND.value)
+            .update({"hand": body.hand, "status": JobStatus.PENDING.value, "attempts": 0})
+        )
+        session.commit()
+        if not resumed:
+            raise HTTPException(status_code=409, detail="This analysis isn't waiting for an answer")
+        session.refresh(job)
+        result = Job.model_validate(job)
+    background_tasks.add_task(_process_video, job_id, video_path)
+    return result
 
 
 @app.get("/videos/{job_id}/swings", response_model=list[Swing])

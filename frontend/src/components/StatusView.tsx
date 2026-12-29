@@ -1,5 +1,6 @@
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import type { Job } from '../api'
+import { HandQuestion } from './HandQuestion'
 import { ProcessingView } from './ProcessingView'
 import { ResultsView } from './ResultsView'
 import { Card } from './ui'
@@ -8,6 +9,10 @@ import { btn } from './styles'
 export function StatusView({ job, fileName, onReset }: { job: Job; fileName: string | null; onReset: () => void }) {
   if (job.status === 'pending' || job.status === 'processing') {
     return <ProcessingView stage={job.stage} fileName={fileName} />
+  }
+
+  if (job.status === 'needs_hand') {
+    return <HandQuestion jobId={job.id} />
   }
 
   if (job.status === 'error') {

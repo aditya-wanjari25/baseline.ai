@@ -216,3 +216,37 @@ def test_polling_a_healthy_job_leaves_it_alone(db):
     result = asyncio.run(main.get_video_status("job"))
 
     assert (result.status, result.stage) == ("processing", "watching")
+
+
+def test_a_non_tennis_video_is_deleted_straight_away(db, fake_pipeline, monkeypatch):
+    """No analysis will ever use it, so it isn't kept for the retention window."""
+    from app.guardrails.content import NOT_TENNIS, Verdict
+
+    _add(db, "job", "pending")
+    monkeypatch.setattr(
+        main, "check_tennis",
+        lambda path: Verdict(is_tennis=False, frames=24, racket_frames=0, elongated_frames=0),
+    )
+
+    main._process_video("job", main.STORAGE_DIR / "job.mp4")
+
+    job = _get(db, "job")
+    assert (job.status, job.error, job.video_key) == ("error", NOT_TENNIS, None)
+    assert not (main.STORAGE_DIR / "job.mp4").exists()
+
+
+def test_the_purge_removes_only_videos_past_retention(db):
+    import os
+    import time
+
+    old = main.STORAGE_DIR / "old.mp4"
+    new = main.STORAGE_DIR / "new.mp4"
+    old.write_bytes(b"video")
+    new.write_bytes(b"video")
+    past = time.time() - (main.VIDEO_RETENTION_DAYS + 1) * 86400
+    os.utime(old, (past, past))
+
+    main._purge_old_videos()
+
+    assert not old.exists()
+    assert new.exists()

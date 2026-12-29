@@ -68,8 +68,12 @@ def _purge_old_videos() -> None:
 
     We stopped deleting videos after analysis so chat's rewatch_swing could use
     them, which left storage growing without bound. This is the replacement --
-    a sweep at startup, which is enough for a single-instance deployment. Object
-    storage lifecycle rules replace it when this moves to S3.
+    a sweep at startup and after every accepted upload. Startup alone isn't
+    enough: the Fly machine suspends rather than stops, and a resume doesn't
+    re-run startup. A timer wouldn't help either, since it freezes while the
+    machine is suspended. Uploads are the only way new files arrive, so
+    sweeping on each one keeps the volume bounded. Object storage lifecycle
+    rules replace this when it moves to S3.
     """
     if not STORAGE_DIR.exists():
         return
@@ -205,6 +209,12 @@ def _run_analysis(job_id: str, video_path: Path) -> None:
             record(output=verdict.summary())
         logger.info("Tennis check for %s: %s", job_id, verdict.summary())
         if not verdict.is_tennis:
+            # Nothing will ever use this video -- there's no analysis to chat
+            # about or re-watch -- so don't hold it for the retention window.
+            # Committed before raising: the error path rolls the session back.
+            video_path.unlink(missing_ok=True)
+            job.video_key = None
+            session.commit()
             raise ValueError(NOT_TENNIS)
 
         # The CPU stages get spans of their own: they are most of an analysis's
@@ -396,6 +406,7 @@ async def upload_video(
         session.close()
 
     background_tasks.add_task(_process_video, job_id, video_path)
+    background_tasks.add_task(_purge_old_videos)
 
     # Only accepted uploads join the job's session: a rejected one has no job.
     with job_session(job_id):

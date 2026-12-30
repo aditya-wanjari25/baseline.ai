@@ -1,4 +1,4 @@
-# baseline.ai
+# baseline.ai - The AI tennis coach
 
 **Live: [baseline-ai.fly.dev](https://baseline-ai.fly.dev)** 
 
